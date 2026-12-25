@@ -3,7 +3,7 @@
 本文只描述 `simple.cli.record_jaka_zmq` 落盘的数据：每一维**怎么算出来的、在哪个参考系里**，
 以及**哪些量能从这份数据重建、哪些不能**（§7.1）。
 训练侧的格式（π0.5 / OpenHLM 的 34 维布局等）见 `TRAINING_DATA_FORMAT.md`；录制操作流程见
-`JAKA_QUICKSTART.md` §3。
+[安装与操作指南中的录制数据](JAKA_QUICKSTART.md#录制数据)。
 
 ---
 
@@ -361,19 +361,14 @@ ori_b = conj(q_robot_waist) ⊗ (align_quat ⊗ q_ref_anchor_k)
 2. **state 的 root 是 `base_link`，策略观测的 root 是 `waist_yaw_Link`** —— 差一个 `q_waist`（§6.3）。
 3. **`yaw_vel` 无 EMA、无 clip**，可能有尖峰（实测 19.7 rad/s）；`_yaw_vel_ema` 这个名字是误导。
    首帧恒为 0。
-4. **绝对 yaw 不在数据集里**，也恢复不出来。
+4. **机器人实际 base 的绝对 yaw** 不在 state 里。参考腰部的 yaw 可由 actions 的最后四维四元数得到。
 5. **没有关节速度、没有角速度** —— 别把它们当"差分一下就有"，抖动 `dt` 会让差分不可控。
 6. **pico 未就绪时会产生全零 action 行**（§4），训练前建议过滤。
 7. **anchor 索引是按位置**索引 pico 流的 body 数组，依赖 hub 的 body 顺序与配置一致（§4）。
-8. **`scripts/replay_jaka_action_mujoco.py` 已失效** —— 它 import 的
-   `reconstruct_base_qpos` 在 `action_trunk_reconstruct.py` 里**并不存在**，跑会直接 ImportError。
-   需要"从 action 重建轨迹"请用 `mf_command()` / `reconstruct_anchor_motion()`。
+8. [实验室回放](scripts/replay_jaka_lab.py) 使用原始动作的腰部位姿重新运行 MF。[运动学预览](scripts/replay_jaka_action_mujoco.py) 只积分前 33 维，存在航向漂移。二者都没有原始箱子轨迹。
 9. 数据集创建时**第一帧相机到达前** `exporter is None`，此前的帧不落盘；episode 结束
    若一帧都没收到会打印 "Stop toggled with no frames — episode skipped"。
-10. 代码注释里反复引用的 `doc/FSMMimicJakaMiniZmq.cpp` / `doc/RealtimeMotionBuffer.cpp`
-    **在任何 checkout 里都不存在**，别去找；yaw 对齐的现有说明只在
-    [/home/xu/code/copy/simple_jaka_yaw_align_20260914_live_edge/NOTES.md](../copy/simple_jaka_yaw_align_20260914_live_edge/NOTES.md)
-    （那是**另一个变体**的备份，触发条件不同，别当成当前行为）。
+10. yaw 对齐逻辑见 [motion_buffer.py](src/simple/jaka_rl/motion_buffer.py)，按所选的 `zmq` 或 `zmq_vla` 后端核对。
 11. sim2real 参考仓库里**没有** `align_quat` —— 这套 yaw 对齐是 SIMPLE / C++ 部署侧新增的，
     两边的 `motion_buffer` 并不等价。
 
@@ -392,5 +387,5 @@ ori_b = conj(q_robot_waist) ⊗ (align_quat ⊗ q_ref_anchor_k)
 | [src/simple/jaka_rl/action_trunk_reconstruct.py](src/simple/jaka_rl/action_trunk_reconstruct.py) | 从 action trunk 反推参考轨迹与 command |
 | [data/jaka_mf/latest56k_pico_dr.yaml](data/jaka_mf/latest56k_pico_dr.yaml) | 策略配置（`future_steps`、`anchor_body_name`、顺序表） |
 | [scripts/verify_jaka_action_recon_error.py](scripts/verify_jaka_action_recon_error.py) | 录制的 action 与 `motion_mf.npz` 真值的对账脚本 |
-| `/home/xu/code/cxr/sim2real-jaka/sim2real/teleop/pico_retarget_pub.py` | **在用的** pico hub（`_build_payload` :475），定义 `actions` 的来源与 GMR 世界系 |
+| `sim2real-jaka/sim2real/teleop/pico_retarget_pub.py` | **在用的** pico hub（`_build_payload` :475），定义 `actions` 的来源与 GMR 世界系 |
 | [JAKA_QUICKSTART.md](JAKA_QUICKSTART.md) · [TRAINING_DATA_FORMAT.md](TRAINING_DATA_FORMAT.md) | 操作流程 / 训练侧格式 |

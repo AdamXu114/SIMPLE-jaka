@@ -27,6 +27,7 @@ Contributors: [Songlin Wei](https://songlin.github.io/)\*, [Zhenhao Ni](https://
 + [ ] Integrate SONIC whole-body controller.
 
 ## Table of Contents
+- [JAKA Khan Mini · 安装、遥操作与回放指南](JAKA_QUICKSTART.md) · [交付清单](docs/jaka/handoff.md)
 - [What is SIMPLE?](#what～is～SIMPLE)
 - [System Requirements](#system-requirements)
 - [Installation](#installation)

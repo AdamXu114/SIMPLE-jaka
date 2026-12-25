@@ -13,14 +13,14 @@ inference_backend: onnx-cpu   # onnx-cpu | onnx-gpu | tensorrt
 
 # 参考运动来源:
 #   zmq     = 订阅 pico hub 的 :28701 实时流(遥操作,JSON 协议)
-#   zmq_vla = openpi-eval 的 30Hz 二进制 VLA 流 → RealtimeMotionBufferVla
+#   zmq_vla = 兼容 Pico JSON 和 VLA 二进制流。此后端不转发录制结束开关，需手动重置。
 #             (部署用;本机没有 VLA 服务器时用
 #              scripts/test_vla_motion_stream.py 仿真下发)
 #   raw_npz = 离线 npz
 motion_backend: zmq_vla
 motion_diagnostics: true
 motion_zmq_connect: tcp://127.0.0.1:28701
-pico_zmq_connect: tcp://127.0.0.1:5592   # pico 手柄按钮(A=init/B=zero/A+B=policy)
+pico_zmq_connect: tcp://127.0.0.1:5592   # Pico 手柄按钮，当前已禁用模式切换
 
 # ---------------------------------------------------------------------------
 # 仿真 / 控制循环
@@ -50,6 +50,7 @@ viewer_camera: ""
 # 初始站立高度(米,base 的 z)。场景 spawn 在 ~0.793,但 policy 的平衡点在
 # ~0.596,直接用平衡高度起步,否则开局会下坠约 19.7 cm 才站稳。
 # 注意 DEFAULT_QPOS 自带的 0.65 也偏高(实测仍会掉 ~5.4 cm)。
+# JakaLabTeleop-v0 使用 conference_table.xml 的 jaka_start 高度。
 init_base_z: 0.596
 # 弹力带(虚拟吊带):暂时禁用,用来验证 policy 能否自主站立。
 # 恢复 = 改成 true(代码里原始的 `if enable_elastic_band: agent._enable_band()`
@@ -68,4 +69,4 @@ camera_name: head_stereo_left
 camera_hz: 30
 # 录制结束标志 = 运动流里的 toggle_data_collection(pico A 键)由高变低。
 # 收到该下降沿时重置环境,让下一回合从干净且重新随机的场景开始。
-reset_on_record_end: true
+reset_on_record_end: true  # 依赖 zmq 后端提供 toggle_data_collection

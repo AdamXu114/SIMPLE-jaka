@@ -9,9 +9,9 @@ CLI 只留「每次运行会变」的开关,其余参数全在配置文件里(�
 
 Usage::
 
-    export TASK_NAME=JakaOpenTrashCanTeleop-v0
+    export TASK_NAME=JakaLabTeleop-v0
     python -m simple.cli.teleop_jaka_mf simple/$TASK_NAME \\
-        --target=graspnet1b:0 --no-headless
+        --controller keyboard --no-headless
 
 Recording is handled by the standalone ``simple.cli.record_jaka_zmq`` process: this
 teleop always re-publishes state + head camera over ZMQ (``state_zmq_bind`` /
@@ -122,6 +122,7 @@ def main(
     jaka_env = env.unwrapped
     task = jaka_env.task
     robot = task.robot
+    lab = task.uid == "jaka_lab_teleop"
 
     # Viewer key callback — MUST be set before reset so launch_passive uses it.
     # Keys: 7/8 = band length, 9 = toggle band. Band state lives on the robot,
@@ -165,7 +166,7 @@ def main(
     robot_qpos_size = 7 + robot.dof
     mj_data = jaka_env.mujoco.mjData
     mj_data.qpos[7:robot_qpos_size] = DEFAULT_QPOS[7:robot_qpos_size]
-    mj_data.qpos[2] = cfg["init_base_z"]  # 直接用站立平衡高度起步,避免开局下坠
+    mj_data.qpos[2] = task.base_position[2] if lab else cfg["init_base_z"]
     jaka_env.mujoco.mjModel.opt.timestep = 0.002
     mujoco.mj_forward(jaka_env.mujoco.mjModel, mj_data)
 
@@ -250,7 +251,7 @@ def main(
         # Re-fetch and re-pose exactly like the startup init (the old mjData is dead).
         mj_data = jaka_env.mujoco.mjData
         mj_data.qpos[7:robot_qpos_size] = DEFAULT_QPOS[7:robot_qpos_size]
-        mj_data.qpos[2] = cfg["init_base_z"]  # 同上:用站立平衡高度起步
+        mj_data.qpos[2] = task.base_position[2] if lab else cfg["init_base_z"]
         jaka_env.mujoco.mjModel.opt.timestep = 0.002
         mujoco.mj_forward(jaka_env.mujoco.mjModel, mj_data)
         # The model was recompiled: re-point the PD bridge (otherwise apply_pd writes
@@ -259,6 +260,8 @@ def main(
         agent.rebind_bridge()
         if zmq_pub is not None:
             zmq_pub.refresh()
+        if lab_pub is not None:
+            lab_pub.refresh(robot.mjModel)
         # Elastic band: re-resolve the attach body + re-anchor to the new base, then
         # restore the configured enable state (env.reset() re-enables it via
         # robot.reset(), so a stale anchor could otherwise drag the robot).
@@ -314,6 +317,10 @@ def main(
             debug_f.write(json.dumps(snap) + "\n")
             debug_f.flush()
 
+    lab_pub = None
+    if lab:
+        from simple.jaka_lab import LabPublisher
+        lab_pub = LabPublisher(robot.mjModel)
     try:
         sim_cnt = 0
         _snap(sim_cnt, event="init")
@@ -336,6 +343,8 @@ def main(
             )
             t_es = time.monotonic()
             observation, reward, terminated, truncated, privileged_info = env.step(action)
+            if lab_pub is not None:
+                lab_pub.send(mj_data)
             _snap(sim_cnt, event="step", base_before=base_before)
             if zmq_pub is not None:
                 zmq_pub.publish()
@@ -454,6 +463,8 @@ def main(
     except KeyboardInterrupt:
         print("Simulator interrupted by user.")
     finally:
+        if lab_pub is not None:
+            lab_pub.close()
         if debug_f is not None:
             debug_f.close()
             print(f"[debug] wrote {debug_log}")

@@ -118,6 +118,7 @@ from .g1_wholebody_bend_handover_teleop import G1WholebodyBendHandoverTeleop
 from .g1_wholebody_bend_pick_and_place_teleop import G1WholebodyBendPickAndPlaceTeleop
 from .g1_wholebody_bend_pick_teleop import G1WholebodyBendPickTeleop
 from .jaka_wholebody_sim import JakaWholebodySim
+from .jaka_lab_teleop import JakaLabTeleop
 from .jaka_tabletop_sim import JakaTabletopTeleop
 from .jaka_tabletop_pick_teleop import JakaTabletopPickTeleop
 from .jaka_bend_handover_teleop import JakaBendHandoverTeleop

@@ -56,7 +56,7 @@ anchor(``waist_yaw_Link``)世界位姿的来源见 ``--anchor-source``:
 
 用法
 ----
-默认数据源是 ``data/simple/JakaTabletopPickTeleop-v0/level-0``(47 集,3.4~18.7s),
+使用 ``--session`` 或环境变量 ``JAKA_DATA_DIR`` 指定录制目录。
 ``--session`` 会递归找 ``episode_XXXXXX.parquet``,所以下面两种落盘布局都能直接指:
 
 * ``<session>/data/chunk-000/episode_000000.parquet`` —— 规范数据集
@@ -64,7 +64,7 @@ anchor(``waist_yaw_Link``)世界位姿的来源见 ``--anchor-source``:
 
 终端 A —— 本脚本(仿真 openpi-eval 下发)::
 
-    python scripts/test_vla_motion_stream.py --episode 0
+    python scripts/test_vla_motion_stream.py --session data/teleop_jaka_mf --episode 0
 
 终端 B —— 接收端(``motion_backend`` 已设为 ``zmq_vla``)::
 
@@ -147,8 +147,7 @@ assert np.array_equal(
     PERM_SIM_TO_POLICY[PERM_POLICY_TO_SIM], np.arange(len(SIM_JOINT_NAMES))
 ), "关节序置换不可逆"
 
-# 默认数据集:47 集真录 teleop 数据(3.4~18.7s),VLA 训练用的就是它
-DEFAULT_SESSION = "data/teleop_jaka_mf_real/20261015-135528"
+DEFAULT_SESSION = os.environ.get("JAKA_DATA_DIR", "")
 
 # ---------------------------------------------------------------------------
 # 协议 v1 打包 —— 与 openpi-eval ``sonic_g1_env.pack_pose_message`` 逐字节等价
@@ -752,7 +751,7 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--session", default=DEFAULT_SESSION,
                    help="数据集目录(会在其下递归找 episode_XXXXXX.parquet)")
     g.add_argument("--episode", type=int, default=0,
-                   help=f"episode 序号(配合 --session;{DEFAULT_SESSION} 下有 47 集)")
+                   help="episode 序号，配合 --session 或 JAKA_DATA_DIR")
 
     g = p.add_argument_group("下发模式(对标 openpi-eval)")
     g.add_argument("--bind", default="tcp://*:28701", help="action PUB 绑定地址")

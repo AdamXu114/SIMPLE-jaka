@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import os
+import sysconfig
 from pathlib import Path
 
 os.environ.setdefault("OMNI_KIT_ACCEPT_EULA", "Y")
@@ -35,14 +36,9 @@ def _ensure_lula_lib_on_path() -> None:
     makes the lula extension fail to load (undefined symbol). This is a no-op
     when the prebundle is absent.
     """
-    prebundle = (
-        Path("/home/xu/code/SIMPLE/.venv/lib/python3.10/site-packages/isaacsim")
-        / "exts/isaacsim.robot_motion.lula/pip_prebundle/_lula_libs"
-    )
     candidates = [
-        Path(os.environ.get("VIRTUAL_ENV", "/home/xu/code/SIMPLE/.venv"))
-        / "lib/python3.10/site-packages/isaacsim/exts/isaacsim.robot_motion.lula/pip_prebundle/_lula_libs",
-        prebundle,
+        Path(sysconfig.get_path(key)) / "isaacsim/exts/isaacsim.robot_motion.lula/pip_prebundle/_lula_libs"
+        for key in ("platlib", "purelib")
     ]
     lib_dir = next((p for p in candidates if (p / "liblula_kinematics.so").exists()), None)
     if lib_dir is not None:

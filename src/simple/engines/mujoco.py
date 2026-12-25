@@ -164,6 +164,9 @@ class MujocoSimulator(Simulator):
         # https://mujoco.readthedocs.io/en/stable/computation/index.html
         # https://mujoco.readthedocs.io/en/stable/modeling.html#preventing-slip
         mjSpec = mujoco.MjSpec()
+        scene_xml = getattr(self.task, "scene_mjcf", None)
+        if scene_xml:
+            mjSpec.copy_during_attach = True
         mjSpec.option.timestep = self.physics_dt
         mjSpec.option.impratio = 10
         mjSpec.option.integrator = mujoco.mjtIntegrator.mjINT_IMPLICITFAST
@@ -196,12 +199,18 @@ class MujocoSimulator(Simulator):
             else:
                 raise TypeError(f"Unsupported actor type: {type(actor)}")
             
+        if scene_xml:
+            # Attach after the robot to preserve its free joint and motor indices.
+            scene_spec = mujoco.MjSpec.from_file(str(scene_xml))
+            mjSpec.attach(scene_spec, frame=mj_worldbody.add_frame())
+            mjSpec.option.enableflags |= scene_spec.option.enableflags
+
         self.mj_worldbody = mj_worldbody
 
         for cname, camera in self.task.layout.cameras.items():
             self._build_camera(cname, camera)
 
-        if not self._is_sonic:
+        if not self._is_sonic and not scene_xml:
             table = self.task.layout.scene.table
             if getattr(self.task, "keep_ground_at_world_origin", False):
                 z_minus = 0.0
@@ -522,6 +531,9 @@ class MujocoSimulator(Simulator):
         #         print(f"Deleted {zip_path}")
 
         #     robot_mjcf=mujoco.MjSpec.from_file(self.resolve_data_path(actor.robot.mjcf_path))
+
+        if hasattr(self.task, "prepare_robot_mjcf"):
+            self.task.prepare_robot_mjcf(robot_mjcf)
 
         for g in robot_mjcf.geoms:
             if "hand" in (g.name or g.meshname) or "gripper" in (g.name or g.meshname):

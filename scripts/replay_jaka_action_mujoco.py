@@ -105,11 +105,12 @@ def _run_headless(model, data, qpos, args) -> None:
             frames_for_gif.append(img)
         Image.fromarray(img).save(os.path.join(args.out_dir, f"frame_{t:06d}.png"))
 
+    renderer.close()
     print(f"wrote {len(idx)} PNG frames to {args.out_dir}")
     if args.gif:
         import imageio
 
-        imageio.mimsave(args.gif, frames_for_gif, fps=args.fps, loop=0)
+        imageio.mimsave(args.gif, frames_for_gif, fps=args.fps / args.step, loop=0)
         print(f"wrote GIF to {args.gif}")
 
 
@@ -121,7 +122,8 @@ def _main() -> None:
         help="LeRobot dataset root (contains data/chunk-000/*.parquet)",
     )
     p.add_argument("--episode", default="000000", help="episode id, e.g. 000000")
-    p.add_argument("--fps", type=float, default=50.0)
+    p.add_argument("--fps", type=float, default=50.0, help="Set 30 for 30 Hz recordings")
+    p.add_argument("--parquet", help="Read an episode file directly")
     p.add_argument("--headless", action="store_true", help="render PNG/GIF instead of opening a viewer")
     p.add_argument("--base-z", type=float, default=0.65, help="start the base at this height (m)")
     # headless-only options
@@ -142,6 +144,10 @@ def _main() -> None:
 
     # 1. Load the recorded action trunk [T, 33].
     files = sorted(glob.glob(os.path.join(args.data_dir, "data", "chunk-*", f"episode_{args.episode}.parquet")))
+    if args.parquet:
+        files = [args.parquet]
+    if args.fps <= 0 or args.step < 1:
+        p.error("--fps and --step must be positive")
     if not files:
         raise SystemExit(f"no parquet for episode {args.episode} under {args.data_dir}")
     actions = np.array(pq.read_table(files[0], columns=["actions"]).column("actions").to_pylist(), np.float32)

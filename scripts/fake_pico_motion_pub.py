@@ -173,6 +173,8 @@ def main() -> None:
     sys.stdout.reconfigure(line_buffering=True)
     # idle 帧数;-1 = 永不自动转 live(只等键盘 x)。真实 hub 开机就是 paused=True。
     live_at = args.live_at if args.live_at is not None else (-1 if args.keyboard else 1)
+    if not os.path.isfile(args.motion_npz):
+        p.error("Pass --motion-npz. Generate a sample with scripts/check_jaka.py --demo-dir .test-output/jaka")
     motion, npz_fps = load_motion(args.motion_npz)
     T = motion[0].shape[0]
     anchor_idx = list(BODY_NAMES).index(ANCHOR)

@@ -186,12 +186,14 @@ class BasePolicy:
             motion_cfg["motion_tolerance_s"] = self.args.motion_tolerance_s
         return policy_config
 
-    def _build_controller(self) -> ControllerBase:
+    def _build_controller(self) -> ControllerBase | None:
         self.keyboard_controller = None
         self.joystick_controller = None
         self.pico_controller = None
 
         controller_type = self.controller_type
+        if controller_type == "offline":
+            return None
         if controller_type == "keyboard":
             print("Using keyboard")
             self.keyboard_controller = KeyboardController()
@@ -369,6 +371,8 @@ class BasePolicy:
         logger.info(f"Paused state toggled to {paused} via {source}")
 
     def process_controllers(self) -> None:
+        if self.controller is None:
+            return
         if self.joystick_controller is not None:
             self.wc_msg = self.joystick_controller.state
         # ── 模式切换已禁用 ─────────────────────────────────────────────────────
@@ -477,6 +481,8 @@ class BasePolicy:
         return self.state_dict
 
     def close(self):
+        if self.controller is None:
+            return
         try:
             self.controller.close()
         except Exception:
@@ -492,7 +498,7 @@ class BasePolicyArgs:
     robot: str = "jaka"
     rl_rate: float = 50.0
     inference_backend: Literal["onnx-gpu", "onnx-cpu", "tensorrt"] = "onnx-cpu"
-    controller: Literal["keyboard", "joystick", "pico"] = "keyboard"
+    controller: Literal["keyboard", "joystick", "pico", "offline"] = "keyboard"
     pico_zmq_connect: str = "tcp://127.0.0.1:5592"
     motion_backend: Literal["npz", "zmq", "zmq_vla", "raw_npz"] | None = None
     max_future: int | None = None

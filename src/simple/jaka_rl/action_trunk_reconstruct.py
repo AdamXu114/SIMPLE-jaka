@@ -128,6 +128,42 @@ def reconstruct_anchor_motion(
     return dof, anchor_pos, anchor_quat
 
 
+def reconstruct_base_qpos(
+    actions: np.ndarray, *, fps: float = 50.0, start_pos=None
+) -> tuple[np.ndarray, np.ndarray, object]:
+    """Recover MuJoCo base poses from the integrated waist trajectory and joint FK.
+
+    The clip starts at the requested base position. This is a kinematic preview
+    of the first 33 reference channels, not a simulation of the MF controller.
+    """
+    import mujoco
+    from scipy.spatial.transform import Rotation
+    from simple.jaka_lab import ROBOT
+    from simple.jaka_rl.config import JOINT_NAMES
+
+    if fps <= 0 or not len(actions) or not np.isfinite(actions).all():
+        raise ValueError("Expected a positive fps and nonempty finite actions")
+    joints, pos, quat = reconstruct_anchor_motion(actions, fps=fps)
+    model = mujoco.MjModel.from_xml_path(str(ROBOT))
+    data = mujoco.MjData(model)
+    anchor = model.body("waist_yaw_Link").id
+    indices = [model.joint(name).qposadr[0] for name in JOINT_NAMES]
+    qpos = np.tile(model.qpos0, (len(actions), 1))
+    qpos[:, indices] = joints
+    # Evaluate the waist relative to an identity base, then invert that transform.
+    data.qpos[:7] = [0, 0, 0, 1, 0, 0, 0]
+    for i, target in enumerate(Rotation.from_quat(quat[:, [1, 2, 3, 0]])):
+        data.qpos[indices] = joints[i]
+        mujoco.mj_kinematics(model, data)
+        local = Rotation.from_matrix(data.xmat[anchor].reshape(3, 3))
+        base = target * local.inv()
+        qpos[i, 3:7] = base.as_quat()[[3, 0, 1, 2]]
+        qpos[i, :3] = pos[i] - base.apply(data.xpos[anchor])
+    origin = model.qpos0[:3] if start_pos is None else np.asarray(start_pos)
+    qpos[:, :3] += origin - qpos[0, :3]
+    return qpos, joints, model
+
+
 def mf_command(
     dof: np.ndarray,
     anchor_pos: np.ndarray,
@@ -172,8 +208,8 @@ def anchor_ori(
     norm2 = r * r + i * i + j * j + k * k
     safe = norm2 > 1e-8
     two_s = np.divide(2.0, np.maximum(norm2, 1e-8), out=np.zeros_like(norm2), where=safe)
-    ii = i * i; jj = j * j; kk = k * k; ij = i * j; kr = k * r
-    ik = i * k; jr = j * r; jk = j * k; ir = i * r
+    ii, jj, kk, ij, kr = i * i, j * j, k * k, i * j, k * r
+    ik, jr, jk, ir = i * k, j * r, j * k, i * r
     rot6d = np.stack(
         [1.0 - two_s * (jj + kk), two_s * (ij - kr),
          two_s * (ij + kr), 1.0 - two_s * (ii + kk),

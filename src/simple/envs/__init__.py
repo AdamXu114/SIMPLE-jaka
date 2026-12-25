@@ -511,6 +511,11 @@ register(
     entry_point="simple.envs.jaka_sim:JakaSimEnv",
     kwargs={"task": "jaka_wholebody_sim"},
 )
+register(
+    id="simple/JakaLabTeleop-v0",
+    entry_point="simple.envs.jaka_sim:JakaSimEnv",
+    kwargs={"task": "jaka_lab_teleop"},
+)
 # Jaka tabletop teleop task (same pattern as G1 teleop tasks)
 register(
     id="simple/JakaTabletopTeleop-v0",
