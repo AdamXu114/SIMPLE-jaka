@@ -412,3 +412,5 @@ sha256sum data/scenes/conference_table.xml data/scenes/1203_Laboratory_IsaacSim.
   data/jaka_mf/teleop_jaka_mf.yaml data/jaka_mf/latest56k_pico_dr.yaml \
   data/jaka_mf/latest56k_pico_dr.onnx
 ```
+
+基于实测 base 位姿离线生成训练图像和数据集，见 [Isaac Sim 头图与 LeRobot 导出](lab_dataset_render.md)。

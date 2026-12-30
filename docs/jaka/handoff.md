@@ -49,8 +49,7 @@ Pico JSON / VLA binary → ZMQ TCP 28701 → MF ONNX (50 Hz)
 1. 用 `git status --short -uall` 确认新增脚本、任务注册、场景和文档都进入待交付变更。已跟踪的机器人及 ONNX 也要检查 LFS 对象。提交前核对 `git diff --cached --stat`，仅交付经过确认的文件。
 2. 执行下方命令。提交后的 `git lfs ls-files` 应包含实验室 USDZ、机器人 USD 和 ONNX。交付 Git 历史时还要保证接收方能拉取对应的 LFS 内容。离线分发应复制已展开的资产和需要的第三方源码，单独导出 Git 补丁不会带上 LFS 实体。
 3. 排除 `.venv`、本机凭据、`*.bak`、个人录制、推理日志和临时缓存。外部 Pico 仓库、真实录制、HSSD、Objaverse 和 `data/motion/motion_mf.npz` 均需按使用场景另行准备。实验室自检与合成示例不需要这些数据。
-4. 绕开 `for_reconstruct/Teleopit` 和 `for_reconstruct/lerobot-teleopit` 两个历史 gitlink。当前 `.gitmodules` 缺少这两项的 URL，递归初始化整个仓库可能失败。JAKA 的初始化命令见快速开始。
-5. 在接收环境复跑离线检查和模拟 Pico 测试。确认 Ctrl+C 能结束进程、手动重置后箱子回到起点、头部画面随机器人转动。用真实设备另验抓取和录制。记录使用的提交、显卡、配置及数据版本。
+4. 在接收环境复跑离线检查和模拟 Pico 测试。确认 Ctrl+C 能结束进程、手动重置后箱子回到起点、头部画面随机器人转动。用真实设备另验抓取和录制。记录使用的提交、显卡、配置及数据版本。
 
 ```bash
 git check-attr filter -- data/scenes/1203_Laboratory_IsaacSim.usdz data/jaka_mf/latest56k_pico_dr.onnx

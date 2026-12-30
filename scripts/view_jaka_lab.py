@@ -12,14 +12,8 @@ LAB = DATA / "scenes/1203_Laboratory_IsaacSim.usdz"
 JAKA = DATA / "robots/jaka/Khan_mini_simplified/Khan_mini_simplified.usd"
 
 
-def view(app, trajectory=None, once=False, live=False):
-    import omni.ui as ui
+def compose_lab():
     import omni.usd
-    from isaacsim.core.utils.viewports import set_camera_view
-    from omni.kit.viewport.utility import (
-        create_viewport_window,
-        get_active_viewport_window,
-    )
     from pxr import Gf, UsdGeom
 
     stage = omni.usd.get_context().get_stage()
@@ -43,11 +37,24 @@ def view(app, trajectory=None, once=False, live=False):
     camera.CreateHorizontalApertureAttr(20.0)
     camera.CreateFocalLengthAttr(7.0)
 
-    from simple.jaka_lab import CUBE, initial_frame
+    from simple.jaka_lab import initial_frame
 
     names, initial = initial_frame()
     ops = pose_ops(stage, robot, names)
     apply_frame(ops, initial)
+    return names, initial, ops, camera
+
+
+def view(app, trajectory=None, once=False, live=False):
+    import omni.ui as ui
+    from isaacsim.core.utils.viewports import set_camera_view
+    from omni.kit.viewport.utility import (
+        create_viewport_window,
+        get_active_viewport_window,
+    )
+    from simple.jaka_lab import CUBE
+
+    names, initial, ops, camera = compose_lab()
     main = get_active_viewport_window()
     x, y = initial[names.index("base_link"), :2]
     cube_x = initial[names.index(CUBE), 0]

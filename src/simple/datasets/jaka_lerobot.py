@@ -16,10 +16,11 @@ from typing import Any, Dict, Iterable, Optional, Sequence
 
 import numpy as np
 
-from simple.robots.jaka import ALL_JOINTS, Jaka
-
-# 27 joints in MuJoCo order
-JAKA_JOINT_NAMES: list[str] = list(ALL_JOINTS)
+from simple.datasets.jaka_schema import (
+    JAKA_JOINT_NAMES,
+    OPENHLM_ACTION_NAMES as _OPENHLM_ACTION_NAMES,
+    OPENHLM_STATE_NAMES as _OPENHLM_STATE_NAMES,
+)
 
 # 28 bodies in npz_body_names order (matches sim2real-jaka policy config).
 # Used to record per-body pose/velocity so replay can rebuild motion_data.
@@ -470,16 +471,6 @@ def _openhlm_resize_pad(image: np.ndarray) -> np.ndarray:
     top, left = (224 - nh) // 2, (224 - nw) // 2
     canvas[top:top + nh, left:left + nw] = resized
     return canvas
-
-
-_OPENHLM_STATE_NAMES = list(JAKA_JOINT_NAMES) + ["root_roll", "root_pitch", "yaw_vel"]
-_OPENHLM_ACTION_NAMES = (
-    list(JAKA_JOINT_NAMES)
-    + ["root_roll", "root_pitch", "yaw_vel"]
-    + ["anchor_lin_vel_x", "anchor_lin_vel_y", "anchor_lin_vel_z"]
-    + ["anchor_pos_w_x", "anchor_pos_w_y", "anchor_pos_w_z"]  # DEBUG: 原始世界 pos
-    + ["anchor_quat_w_w", "anchor_quat_w_x", "anchor_quat_w_y", "anchor_quat_w_z"]  # DEBUG: 原始世界 quat (含 yaw)
-)
 
 
 def build_openhlm_features(head_image_shape: Optional[Sequence[int]] = None) -> dict[str, dict]:
