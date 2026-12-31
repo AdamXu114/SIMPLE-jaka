@@ -1,11 +1,9 @@
-"""Run with .venv/bin/python scripts/view_jaka_lab.py from SIMPLE."""
+"""View JAKA Lab in Isaac Sim from live ZMQ feedback or an exported trajectory."""
 
 import argparse
 import sys
 import time
 from pathlib import Path
-
-from isaacsim import SimulationApp
 
 DATA = Path(__file__).resolve().parents[1] / "data"
 LAB = DATA / "scenes/1203_Laboratory_IsaacSim.usdz"
@@ -28,7 +26,7 @@ def compose_lab():
     if not neck or not stage.GetPrimAtPath("/World/Lab/Laboratory"):
         raise RuntimeError("Could not compose the laboratory or JAKA USD")
 
-    # JAKA Camera_Link offset from jaka_vla_cameras.py. USD cameras look down -Z.
+    # Camera_Link offset in the neck frame. USD cameras look down -Z.
     camera = UsdGeom.Camera.Define(stage, neck.GetPath().AppendChild("JakaHead"))
     eye = Gf.Vec3d(0.0665, 0, 0.055)
     pose = Gf.Matrix4d().SetLookAt(eye, eye + Gf.Vec3d.XAxis(), Gf.Vec3d.ZAxis())
@@ -45,13 +43,14 @@ def compose_lab():
     return names, initial, ops, camera
 
 
-def view(app, trajectory=None, once=False, live=False):
+def view(app, trajectory=None, once=False, live=False, state_zmq_connect=None):
     import omni.ui as ui
     from isaacsim.core.utils.viewports import set_camera_view
     from omni.kit.viewport.utility import (
         create_viewport_window,
         get_active_viewport_window,
     )
+
     from simple.jaka_lab import CUBE
 
     names, initial, ops, camera = compose_lab()
@@ -69,14 +68,15 @@ def view(app, trajectory=None, once=False, live=False):
     print("JAKA dual view ready", flush=True)
     if trajectory:
         play(app, ops, names, trajectory, once)
-    elif live:
-        follow(app, ops)
+    elif live or state_zmq_connect:
+        follow(app, ops, state_zmq_connect)
     while app.is_running():
         app.update()
 
 
 def pose_ops(stage, robot, names):
     from pxr import UsdGeom
+
     from simple.jaka_lab import CUBE
 
     ops = []
@@ -101,22 +101,30 @@ def apply_frame(ops, frame):
             op.Set(matrix.SetTranslateOnly(Gf.Vec3d(x, y, z)))
 
 
-def follow(app, ops):
+def follow(app, ops, state_zmq_connect=None):
     import numpy as np
     import zmq
-    from simple.jaka_lab import ENDPOINT
 
+    from simple.jaka_lab import ENDPOINT, LabKinematics
+
+    fk = LabKinematics() if state_zmq_connect else None
+    endpoint = state_zmq_connect or ENDPOINT
     with zmq.Context.instance().socket(zmq.SUB) as sock:
         sock.setsockopt(zmq.CONFLATE, 1)
         sock.subscribe(b"")
-        sock.connect(ENDPOINT)
-        print("Following MuJoCo laboratory poses", flush=True)
+        sock.connect(endpoint)
+        print(
+            f"Following {'SDK state' if fk else 'lab poses'} at {endpoint}", flush=True
+        )
         while app.is_running():
             if sock.poll(0):
-                apply_frame(
-                    ops,
-                    np.frombuffer(sock.recv(), dtype=np.float64).reshape(len(ops), 7),
-                )
+                if fk:
+                    frame = fk.sdk_frame(sock.recv_json())
+                else:
+                    frame = np.frombuffer(sock.recv(), dtype=np.float64).reshape(
+                        len(ops), 7
+                    )
+                apply_frame(ops, frame)
             app.update()
 
 
@@ -141,12 +149,21 @@ def play(app, ops, names, trajectory, once):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--trajectory", type=Path)
-    source.add_argument("--live", action="store_true", help="Follow JakaLabTeleop-v0")
+    source.add_argument(
+        "--live", action="store_true", help="Subscribe to binary lab poses over IPC"
+    )
+    source.add_argument(
+        "--state-zmq-connect",
+        metavar="URL",
+        help="Subscribe to C++ SDK simulation state JSON, e.g. tcp://127.0.0.1:28731",
+    )
     parser.add_argument("--once", action="store_true")
     args, sys.argv[1:] = parser.parse_known_args()
+    from isaacsim import SimulationApp
+
     app = SimulationApp(
         {
             "headless": False,
@@ -158,7 +175,7 @@ if __name__ == "__main__":
         }
     )
     try:
-        view(app, args.trajectory, args.once, args.live)
+        view(app, args.trajectory, args.once, args.live, args.state_zmq_connect)
     except Exception:
         import traceback
 

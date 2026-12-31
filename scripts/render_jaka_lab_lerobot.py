@@ -6,49 +6,46 @@ import subprocess
 import sys
 from pathlib import Path
 
-import mujoco
 import numpy as np
 
 from simple.datasets import convert_jaka_raw_to_lerobot as converter
-from simple.jaka_lab import ROBOT, body_names, layout, poses
-from simple.jaka_rl.config import JOINT_NAMES
+from simple.datasets.jaka_schema import JAKA_JOINT_NAMES
+from simple.jaka_lab import LabKinematics, body_names
 
 
 def trajectory(data, aligned=False):
     info = data["info"]
     if info["anchor_body_name"] != "base_link" or info["quaternion_order"] != "wxyz":
         raise ValueError("Requires base_link and wxyz")
-    if info["state_names"][:27] != list(JOINT_NAMES):
+    if info["state_names"][:27] != JAKA_JOINT_NAMES:
         raise ValueError("Expected raw JAKA joint order")
-    model = mujoco.MjModel.from_xml_path(str(ROBOT))
-    d = mujoco.MjData(model)
-    names = body_names()
-    ids = [model.body(n).id for n in names[:-1]]
-    joints = [model.joint(n).qposadr[0] for n in JOINT_NAMES]
-    start, cube = layout()
+    fk = LabKinematics()
     frames = []
     for i, row in enumerate(data["data"]):
-        state = row["raw"]["state"]
-        d.qpos[:3] = state["base_pos_w"]
-        d.qpos[3:7] = state["sim_base_quat_wxyz"]
-        d.qpos[joints] = row["state"][:27]
-        if (
-            row["idx"] != i
-            or not np.isfinite(d.qpos).all()
-            or not np.isclose(np.linalg.norm(d.qpos[3:7]), 1)
-        ):
-            raise ValueError(f"Invalid recorded pose at {i}")
-        if i == 0:
-            offset = start[:2] - d.qpos[:2]
-        if aligned:
-            d.qpos[:2] += offset
-        mujoco.mj_forward(model, d)
-        frames.append(np.vstack((poses(d, ids), [*cube, 1, 0, 0, 0])))
+        if row["idx"] != i:
+            raise ValueError(f"Expected contiguous frame index {i}")
+        state = (row.get("raw") or {}).get("state") or {}
+        if "base_pos_w" not in state or "sim_base_quat_wxyz" not in state:
+            raise ValueError(
+                f"Frame {i} requires raw.state.base_pos_w and sim_base_quat_wxyz. "
+                "Use an SDK recording with simulation base poses."
+            )
+        try:
+            position = np.array(state["base_pos_w"], dtype=np.float64)
+            if aligned:
+                if i == 0:
+                    offset = fk.start[:2] - position[:2]
+                position[:2] += offset
+            frame = fk.frame(position, state["sim_base_quat_wxyz"], row["state"][:27])
+        except (IndexError, TypeError, ValueError) as exc:
+            raise ValueError(f"Invalid recorded pose at {i}: {exc}") from exc
+        frames.append(frame)
     return np.stack(frames)
 
 
 def render_episode(ep, raw, job, aligned):
     import shutil
+
     import cv2
 
     data = json.loads((ep.path / "data.json").read_text())
@@ -96,13 +93,13 @@ def render_episode(ep, raw, job, aligned):
         height=h,
         width=w,
     )
-    data["info"]["render"] = dict(
-        source=str(ep.path),
-        engine="Isaac Sim",
-        camera="JakaHead",
-        base="aligned" if aligned else "world",
-        cube="static",
-    )
+    data["info"]["render"] = {
+        "source": str(ep.path),
+        "engine": "Isaac Sim",
+        "camera": "JakaHead",
+        "base": "aligned" if aligned else "world",
+        "cube": "static",
+    }
     (raw / "data.json").write_text(json.dumps(data, ensure_ascii=False, indent=2))
     if (ep.path / "data.parquet").is_file():
         shutil.copyfile(ep.path / "data.parquet", raw / "data.parquet")
@@ -111,6 +108,7 @@ def render_episode(ep, raw, job, aligned):
 def verify(output, sources):
     """Compare every exported label to the original conversion and RGB to the new video."""
     import io
+
     import pyarrow.parquet as pq
     from PIL import Image
 
@@ -146,10 +144,10 @@ def verify(output, sources):
                     )
                     expected = reader.read(
                         {
-                            "head_image_left": dict(
-                                video_path="videos/head_image_left.mp4",
-                                frame_index=count,
-                            )
+                            "head_image_left": {
+                                "video_path": "videos/head_image_left.mp4",
+                                "frame_index": count,
+                            }
                         }
                     )
                     np.testing.assert_array_equal(image, expected)

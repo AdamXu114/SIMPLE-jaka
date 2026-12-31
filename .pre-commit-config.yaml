@@ -7,7 +7,6 @@ repos:
       - id: end-of-file-fixer
       - id: check-yaml
       - id: check-json
-        exclude: ^\.vscode/launch\.json$
       - id: check-toml
       - id: detect-private-key
 
@@ -31,12 +30,3 @@ repos:
     hooks:
       - id: isort
         args: ["--profile", "black"]
-
-  # Run tests before commit
-  # - repo: local
-  #   hooks:
-  #     - id: pytest
-  #       name: pytest
-  #       entry: uv run pytest
-  #       language: system
-  #       pass_filenames: false
